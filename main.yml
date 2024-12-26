@@ -1,0 +1,34 @@
+---
+- name: teams issue
+  hosts: all
+  gather_facts: no
+  tasks:
+    - name: Get a list of all user profiles
+      win_shell: |
+        Get-ChildItem -Path C:\Users | Where-Object { $_.Attributes -notmatch "Hidden, System" } | Select-Object -ExpandProperty Name
+      register: user_profiles
+
+    - name: Ensure Microsoft Teams is not running for all users
+      win_shell:
+        cmd: 'taskkill /F /IM Teams.exe'
+      ignore_errors: yes
+
+    - name: Clear Microsoft Teams cache for each user
+      win_file:
+        path: "C:\\Users\\{{ item }}\\AppData\\Roaming\\Microsoft\\Teams"
+        state: absent
+      with_items: "{{ user_profiles.stdout_lines }}"
+      ignore_errors: yes
+
+    - name: Recreate Teams cache directory for each user
+      win_file:
+        path: "C:\\Users\\{{ item }}\\AppData\\Roaming\\Microsoft\\Teams"
+        state: directory
+      with_items: "{{ user_profiles.stdout_lines }}"
+
+    - name: Restart Teams application for each user
+      win_shell:
+        cmd: |
+          Start-Process -FilePath "C:\Users\{{ item }}\AppData\Local\Microsoft\Teams\Update.exe" -ArgumentList "--processStart Teams.exe"
+      with_items: "{{ user_profiles.stdout_lines }}"
+      ignore_errors: yes
